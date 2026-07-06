@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Snake Game</title>
+    <style>
+        :root {
+            --bg-color: #0b0d16;
+            --panel-bg: #161a2b;
+            --border-color: #2a314d;
+            --text-color: #ffffff;
+            --snake-head: #00ffaa;
+            --snake-body: #00b3ff;
+            --food-color: #ff0055;
+            --food-glow: rgba(255, 0, 85, 0.6);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            flex-direction: column;
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--panel-bg);
+            padding: 25px;
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 
+                        0 0 0 1px rgba(255, 255, 255, 0.05);
+        }
+
+        /* Панель счета */
+        .scoreboard {
+            display: flex;
+            justify-content: space-between;
+            width: 400px;
+            margin-bottom: 20px;
+            gap: 15px;
+        }
+
+        .stat-box {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            text-align: center;
+        }
+
+        .stat-box h2 {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #8f9cae;
+            margin-bottom: 5px;
+        }
+
+        .stat-box .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00ffaa;
+            text-shadow: 0 0 10px rgba(0, 255, 170, 0.3);
+        }
+
+        .stat-box .value.high-score {
+            color: #00b3ff;
+            text-shadow: 0 0 10px rgba(0, 179, 255, 0.3);
+        }
+
+        /* Игровое поле */
+        .board-wrapper {
+            position: relative;
+            width: 400px;
+            height: 400px;
+        }
+
+        canvas {
+            background-color: #0e111f;
+            border: 2px solid var(--border-color);
+            border-radius: 12px;
+            display: block;
+            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Оверлей меню / Game Over */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(11, 13, 22, 0.85);
+            backdrop-filter: blur(6px);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            z-index: 10;
+        }
+
+        .overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .overlay h3 {
+            font-size: 36px;
+            color: var(--food-color);
+            text-shadow: 0 0 20px var(--food-glow);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+        }
+        
+        .overlay p {
+            color: #8f9cae;
+            font-size: 14px;
+            margin-bottom: 25px;
+        }
+
+        /* Кнопки управления */
+        .btn {
+            background: linear-gradient(135deg, #00ffaa, #00b3ff);
+            color: #0b0d16;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 5px 15px rgba(0, 255, 170, 0.3);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 20px rgba(0, 179, 255, 0.5);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        /* Подсказка управления */
+        .controls-hint {
+            margin-top: 15px;
+            font-size: 12px;
+            color: #5f697d;
+            text-align: center;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="scoreboard">
+            <div class="stat-box">
+                <h2>Счёт</h2>
+                <div id="score" class="value">0</div>
+            </div>
+            <div class="stat-box">
+                <h2>Рекорд</h2>
+                <div id="high-score" class="value high-score">0</div>
+            </div>
+        </div>
+
+        <div class="board-wrapper">
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+            
+            <div id="overlay" class="overlay active">
+                <h3 id="overlay-title">ЗМЕЙКА</h3>
+                <p id="overlay-sub">Нажмите кнопку для старта</p>
+                <button id="start-btn" class="btn">СТАРТ</button>
+            </div>
+        </div>
+
+        <div class="controls-hint">
+            Управление: Стрелочки на клавиатуре (↑ ↓ ← →)
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('high-score');
+        const startBtn = document.getElementById('start-btn');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlaySub = document.getElementById('overlay-sub');
+
+        // Размер сетки
+        const GRID_SIZE = 20; 
+        const TILE_COUNT = canvas.width / GRID_SIZE; // 20 клеток по горизонтали и вертикали
+
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = GRID_SIZE; // Смещение по X (по умолчанию вправо)
+        let dy = 0;         // Смещение по Y
+        let nextDx = dx;    // Переменная для буферизации следующего шага
+        let nextDy = dy;
+        
+        let score = 0;
+        let highScore = localStorage.getItem('snake_high_score') || 0;
+        let gameInterval = null;
+        let initialSpeed = 140; // Начальная скорость (мс между кадрами)
+        let currentSpeed = initialSpeed;
+        let isGameOver = true;
+
+        highScoreElement.innerText = highScore;
+
+        // Генерация случайных координат для еды (с проверкой, чтобы не попасть на змейку)
+        function generateFood() {
+            while (true) {
+                food.x = Math.floor(Math.random() * TILE_COUNT) * GRID_SIZE;
+                food.y = Math.floor(Math.random() * TILE_COUNT) * GRID_SIZE;
+                
+                // Проверяем, не пересекается ли еда со змейкой
+                let foodOnSnake = false;
+                for (let part of snake) {
+                    if (part.x === food.x && part.y === food.y) {
+                        foodOnSnake = true;
+                        break;
+                    }
+                }
+                if (!foodOnSnake) break;
+            }
+        }
+
+        // Инициализация / Сброс параметров игры
+        function initGame() {
+            snake = [
+                { x: 5 * GRID_SIZE, y: 10 * GRID_SIZE },
+                { x: 4 * GRID_SIZE, y: 10 * GRID_SIZE },
+                { x: 3 * GRID_SIZE, y: 10 * GRID_SIZE }
+            ];
+            dx = GRID_SIZE;
+            dy = 0;
+            nextDx = dx;
+            nextDy = dy;
+            score = 0;
+            currentSpeed = initialSpeed;
+            scoreElement.innerText = score;
+            generateFood();
+            isGameOver = false;
+        }
+
+        // Отрисовка сетки (фоновый стиль)
+        function drawGrid() {
+            ctx.strokeStyle = '#131729';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < TILE_COUNT; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * GRID_SIZE, 0);
+                ctx.lineTo(i * GRID_SIZE, canvas.height);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(0, i * GRID_SIZE);
+                ctx.lineTo(canvas.width, i * GRID_SIZE);
+                ctx.stroke();
+            }
+        }
+
+        // Главная функция отрисовки сцены
+        function draw() {
+            // Очистка экрана
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawGrid();
+
+            // Отрисовка еды (неоновый круг)
+            ctx.fillStyle = '#ff0055';
+            ctx.shadowColor = '#ff0055';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            let radius = GRID_SIZE / 2 - 2;
+            ctx.arc(food.x + GRID_SIZE / 2, food.y + GRID_SIZE / 2, radius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Сброс тени для остальных элементов, чтобы не тормозило
+            ctx.shadowBlur = 0;
+
+            // Отрисовка змейки
+            snake.forEach((part, index) => {
+                const isHead = index === 0;
+                
+                if (isHead) {
+                    ctx.fillStyle = '#00ffaa'; // Неоновая голова
+                    // Делаем легкое свечение только на голову для оптимизации
+                    ctx.shadowColor = '#00ffaa';
+                    ctx.shadowBlur = 10;
+                } else {
+                    ctx.fillStyle = '#00b3ff'; // Неоновое тело
+                    ctx.shadowBlur = 0;
+                }
+
+                // Рисуем скругленный квадрат для звеньев
+                let pad = 2;
+                ctx.beginPath();
+                ctx.roundRect(part.x + pad, part.y + pad, GRID_SIZE - pad*2, GRID_SIZE - pad*2, 4);
+                ctx.fill();
+            });
+            ctx.shadowBlur = 0; // Сброс теней
+        }
+
+        // Логика перемещения и проверок столкновений
+        function move() {
+            // Фиксируем направление из буфера клавиш
+            dx = nextDx;
+            dy = nextDy;
+
+            // Рассчитываем новую голову
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Проверка 1: Столкновение со стенами
+            if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height) {
+                endGame();
+                return;
+            }
+
+            // Проверка 2: Столкновение с собственным хвостом
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    endGame();
+                    return;
+                }
+            }
+
+            // Добавляем новую голову вперед змейки
+            snake.unshift(head);
+
+            // Проверка 3: Съела ли змейка еду?
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreElement.innerText = score;
+                
+                if (score > highScore) {
+                    highScore = score;
+                    highScoreElement.innerText = highScore;
+                    localStorage.setItem('snake_high_score', highScore);
+                }
+
+                generateFood();
+                increaseSpeed();
+            } else {
+                // Если еду не съела, убираем последний сегмент (хвост не растет)
+                snake.pop();
+            }
+        }
+
+        // Увеличение скорости игры при съедании
+        function increaseSpeed() {
+            clearInterval(gameInterval);
+            // Уменьшаем интервал (увеличиваем скорость), но ставим лимит, чтобы игра не была слишком быстрой
+            currentSpeed = Math.max(60, initialSpeed - Math.floor(score / 20) * 5);
+            gameInterval = setInterval(gameLoop, currentSpeed);
+        }
+
+        // Завершение игры
+        function endGame() {
+            isGameOver = true;
+            clearInterval(gameInterval);
+            
+            overlayTitle.innerText = "GAME OVER";
+            overlayTitle.style.color = "#ff0055";
+            overlayTitle.style.textShadow = "0 0 20px rgba(255,0,85,0.6)";
+            overlaySub.innerText = `Ваш результат: ${score} очков`;
+            startBtn.innerText = "ПЕРЕЗАПУСК";
+            overlay.classList.add('active');
+        }
+
+        // Основной такт игрового цикла
+        function gameLoop() {
+            if (isGameOver) return;
+            move();
+            if (!isGameOver) draw(); // Отрисовка только если ход не привел к проигрышу
+        }
+
+        // Старт игры по кнопке
+        startBtn.addEventListener('click', () => {
+            overlay.classList.remove('active');
+            initGame();
+            clearInterval(gameInterval);
+            gameInterval = setInterval(gameLoop, currentSpeed);
+        });
+
+        // Отслеживание клавиатуры с защитой от мгновенного разворота в себя
+        document.addEventListener('keydown', (e) => {
+            const key = e.key;
+            
+            // Проверяем текущее движение (dx, dy), а не буферизированное, 
+            // чтобы избежать бага двойного быстрого нажатия клавиш
+            if ((key === 'ArrowLeft' || key === 'a' || key === 'А') && dx === 0) {
+                nextDx = -GRID_SIZE;
+                nextDy = 0;
+            } else if ((key === 'ArrowUp' || key === 'w' || key === 'Ц') && dy === 0) {
+                nextDx = 0;
+                nextDy = -GRID_SIZE;
+            } else if ((key === 'ArrowRight' || key === 'd' || key === 'В') && dx === 0) {
+                nextDx = GRID_SIZE;
+                nextDy = 0;
+            } else if ((key === 'ArrowDown' || key === 's' || key === 'Ы') && dy === 0) {
+                nextDx = 0;
+                nextDy = GRID_SIZE;
+            }
+        });
+
+        // Первичная отрисовка фона при загрузке страницы
+        drawGrid();
+    </script>
+</body>
+</html>
